@@ -47,22 +47,22 @@ A full-stack, multi-tenant goal and habit-tracking platform — built with Next.
 | Landing Page | Login / Sign Up |
 |:---:|:---:|
 | _Hero section, feature grid, and call-to-action_ | _Email/password auth via Supabase_ |
-| `<!-- screenshot: landing.png -->` | `<!-- screenshot: login.png -->` |
+| <img src="docs/screenshots/landing.png" alt="Landing page" width="380"> | <img src="docs/screenshots/login.png" alt="Login page" width="380"> |
 
 | Goals Dashboard | Weekly Routine Builder |
 |:---:|:---:|
 | _Create, edit, and delete goals_ | _Design a recurring weekly schedule per goal_ |
-| `<!-- screenshot: goals.png -->` | `<!-- screenshot: routine-builder.png -->` |
+| <img src="docs/screenshots/goals.png" alt="Goals page" width="380"> | <img src="docs/screenshots/routine-builder.png" alt="Routine builder" width="380"> |
 
 | Today — Daily Tracker | Calendar History |
 |:---:|:---:|
 | _Live "happening now" indicator, countdown, daily quote_ | _Month-by-month calendar, color-coded by completion_ |
-| `<!-- screenshot: today.png -->` | `<!-- screenshot: history.png -->` |
+| <img src="docs/screenshots/today.png" alt="Today page" width="380"> | <img src="docs/screenshots/history.png" alt="Calendar history" width="380"> |
 
 | Analytics Dashboard | AI Career Coach |
 |:---:|:---:|
 | _Streaks, trends, task-wise & weekday/weekend breakdowns_ | _Personalized coaching generated from real tracked data_ |
-| `<!-- screenshot: dashboard.png -->` | `<!-- screenshot: ai-coach.png -->` |
+| <img src="docs/screenshots/dashboard.png" alt="Analytics dashboard" width="380"> | <img src="docs/screenshots/ai-coach.png" alt="AI career coach" width="380"> |
 
 </div>
 
