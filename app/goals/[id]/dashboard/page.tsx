@@ -8,7 +8,8 @@ import {
   Tooltip, ResponsiveContainer, Legend, Cell,
 } from 'recharts'
 import { supabase } from '@/lib/supabase'
-import { Goal, GoalTask, dayOfWeek, todayStr, toDateStr, allDatesBetween } from '@/lib/goals'
+import { Goal, GoalTask, dayOfWeek, todayStr, toDateStr, allDatesBetween, formatTime12h, formatFullDate } from '@/lib/goals'
+import { Download } from 'lucide-react'
 
 type GoalLog = { task_id: string; date: string; completed: boolean }
 
@@ -25,6 +26,8 @@ export default function DashboardPage() {
   const [aiLoading, setAiLoading] = useState(false)
   const [aiError, setAiError] = useState('')
   const [range, setRange] = useState<'1M' | '3M' | '6M' | '1Y' | 'ALL'>('ALL')
+  const [exportOpen, setExportOpen] = useState(false)
+  const [showBars, setShowBars] = useState(true)
 
   useEffect(() => {
     async function load() {
@@ -257,6 +260,80 @@ export default function DashboardPage() {
     return { points, avg, best, change }
   }, [dailyCompletion, range, today])
 
+  function exportPdf() {
+    setExportOpen(false)
+    const wasDark = document.documentElement.classList.contains('dark')
+    const oldTitle = document.title
+    if (wasDark) document.documentElement.classList.remove('dark')
+    document.title = `${goal?.name ?? 'Goal'} - Progress Report`
+
+    const restore = () => {
+      if (wasDark) document.documentElement.classList.add('dark')
+      document.title = oldTitle
+      window.removeEventListener('afterprint', restore)
+    }
+    window.addEventListener('afterprint', restore)
+    setTimeout(() => window.print(), 250)
+  }
+
+  async function exportCsv() {
+    if (!goal) return
+    setExportOpen(false)
+
+    const { data, error } = await supabase
+      .from('goal_logs')
+      .select('task_id,date,completed,note')
+      .eq('goal_id', goalId)
+    if (error) {
+      console.error(error)
+      return
+    }
+
+    const byKey = new Map<string, { completed: boolean | null; note: string | null }>()
+    for (const l of data || []) byKey.set(`${l.task_id}__${l.date}`, { completed: l.completed, note: l.note })
+
+    // Quote every cell; neutralise leading = + - @ so Excel never treats text as a formula
+    const esc = (v: string) => {
+      const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v
+      return `"${safe.replace(/"/g, '""')}"`
+    }
+
+    const sortedTasks = [...tasks].sort((a, b) =>
+      (a.start_time ?? '99:99').localeCompare(b.start_time ?? '99:99')
+    )
+
+    const rows: string[] = [['Date', 'Weekday', 'Task', 'Start', 'End', 'Status', 'Note'].map(esc).join(',')]
+    for (const d of allDatesBetween(goal.start_date, goal.end_date)) {
+      const weekday = new Date(d + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long' })
+      for (const t of sortedTasks) {
+        if (!t.days_of_week.includes(dayOfWeek(d))) continue
+        const rec = byKey.get(`${t.id}__${d}`)
+        const future = d > today
+        if (future && !rec?.note) continue // future days appear only if you planned a note
+        const status = future ? 'Planned' : rec?.completed ? 'Done' : 'Not done'
+        rows.push(
+          [
+            d,
+            weekday,
+            t.label,
+            t.start_time ? formatTime12h(t.start_time) : '',
+            t.end_time ? formatTime12h(t.end_time) : '',
+            status,
+            rec?.note ?? '',
+          ].map(esc).join(',')
+        )
+      }
+    }
+
+    const blob = new Blob(['\uFEFF' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${goal.name.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'goal'}_data.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
   async function getAiCoaching() {
     setAiLoading(true)
     setAiError('')
@@ -299,8 +376,35 @@ export default function DashboardPage() {
   return (
     <main className="min-h-screen bg-gradient-to-br from-indigo-50 via-white to-purple-50">
       <div className="max-w-5xl mx-auto p-6 space-y-8">
-        <div>
+        <div className="flex items-center justify-between print:hidden">
           <Link href="/goals" className="text-sm text-indigo-600 hover:underline">← All goals</Link>
+          <div className="relative mr-10">
+            <button
+              type="button"
+              onClick={() => setExportOpen((o) => !o)}
+              className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3 py-1.5 rounded-full shadow-sm transition"
+            >
+              <Download className="w-3.5 h-3.5" /> Export
+            </button>
+            {exportOpen && (
+              <div className="absolute right-0 mt-2 w-60 bg-white border border-gray-200 rounded-xl shadow-lg z-20 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={exportPdf}
+                  className="block w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
+                >
+                  PDF Report
+                </button>
+                <button
+                  type="button"
+                  onClick={exportCsv}
+                  className="block w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 border-t border-gray-100"
+                >
+                  Excel / CSV Report
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center justify-center gap-3">
@@ -310,7 +414,7 @@ export default function DashboardPage() {
           </h1>
         </div>
 
-        <div className="flex justify-center gap-1 bg-white/70 backdrop-blur rounded-full p-1 shadow-sm border border-gray-200 w-fit mx-auto">
+        <div className="flex justify-center gap-1 bg-white/70 backdrop-blur rounded-full p-1 shadow-sm border border-gray-200 w-fit mx-auto print:hidden">
           <Link href={`/goals/${goalId}/today`} className="px-5 py-2 rounded-full text-sm font-medium text-gray-600 hover:bg-gray-100">Today</Link>
           <Link href={`/goals/${goalId}/history`} className="px-5 py-2 rounded-full text-sm font-medium text-gray-600 hover:bg-gray-100">History</Link>
           <Link href={`/goals/${goalId}/dashboard`} className="px-5 py-2 rounded-full text-sm font-medium bg-indigo-600 text-white shadow">Dashboard</Link>
@@ -319,7 +423,10 @@ export default function DashboardPage() {
 
         <div className="text-center">
           <h2 className="text-2xl font-bold">Progress Dashboard</h2>
-          <p className="text-sm text-gray-500">Everything below updates automatically as you check things off.</p>
+          <p className="text-sm text-gray-500 print:hidden">Everything below updates automatically as you check things off.</p>
+          <p className="hidden print:block text-sm text-gray-600">
+            {goal.name} · Report generated on {formatFullDate(today)}
+          </p>
         </div>
 
         <section className="bg-white rounded-2xl shadow-sm border border-gray-200 p-5">
@@ -330,7 +437,25 @@ export default function DashboardPage() {
                 Each bar is one day. The line joins the top of every bar. Drag the slider under the chart to zoom.
               </p>
             </div>
-            <div className="flex gap-1">
+            <div className="flex flex-wrap items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setShowBars((s) => !s)}
+                aria-pressed={showBars}
+                title={showBars ? 'Hide the bars, keep only the lines' : 'Show the bars again'}
+                className={`mr-2 flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition ${
+                  showBars
+                    ? 'bg-violet-100 border-violet-300 text-violet-700'
+                    : 'bg-white border-gray-300 text-gray-500 hover:bg-gray-50'
+                }`}
+              >
+                <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" fill="currentColor" aria-hidden="true">
+                  <rect x="1" y="8" width="3" height="7" rx="0.5" />
+                  <rect x="6.5" y="3" width="3" height="12" rx="0.5" />
+                  <rect x="12" y="6" width="3" height="9" rx="0.5" />
+                </svg>
+                {showBars ? 'ON' : 'OFF'}
+              </button>
               {(['1M', '3M', '6M', '1Y', 'ALL'] as const).map((r) => (
                 <button
                   key={r}
@@ -392,14 +517,16 @@ export default function DashboardPage() {
                     formatter={(value) => `${value}%`}
                   />
                   <Legend />
-                  <Bar dataKey="pct" name="Daily completion" fill="#c4b5fd" radius={[3, 3, 0, 0]} />
+                  {showBars && (
+                    <Bar dataKey="pct" name="Daily completion" fill="#272148" radius={[3, 3, 0, 0]} />
+                  )}
                   <Line
                     type="monotone"
                     dataKey="pct"
                     name="Daily trend line"
                     stroke="#6d28d9"
                     strokeWidth={2}
-                    dot={trend.points.length <= 60 ? { r: 2 } : false}
+                    dot={trend.points.length <= (showBars ? 60 : 120) ? { r: 2.5 } : false}
                     tooltipType="none"
                   />
                   <Line
@@ -427,7 +554,7 @@ export default function DashboardPage() {
           <StatCard label="Perfect Days" value={`${stats.perfectDays}`} color="from-amber-500 to-amber-600" />
         </div>
 
-        <ChartCard title="Weekly Avg vs Overall Growth Trend">
+        <ChartCard title="Weekly Avg v/s Overall Growth Trend">
           <ResponsiveContainer width="100%" height={280}>
             <LineChart data={weeklyData}>
               <CartesianGrid strokeDasharray="3 3" />
@@ -453,7 +580,7 @@ export default function DashboardPage() {
           </ResponsiveContainer>
         </ChartCard>
 
-        <ChartCard title="Task-wise Completion (whole plan so far)">
+        <ChartCard title="Task-wise Completion ( Whole Plan so Far )">
           {taskWiseData.length === 0 ? (
             <p className="text-sm text-gray-400 text-center py-10">No tasks in this routine yet.</p>
           ) : (
@@ -472,7 +599,7 @@ export default function DashboardPage() {
         </ChartCard>
 
         <div className="grid md:grid-cols-2 gap-6">
-          <ChartCard title="Weekday vs Weekend">
+          <ChartCard title="Weekday v/s Weekend">
             <ResponsiveContainer width="100%" height={240}>
               <BarChart data={weekdayVsWeekend}>
                 <CartesianGrid strokeDasharray="3 3" />

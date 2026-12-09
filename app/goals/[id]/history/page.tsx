@@ -196,12 +196,11 @@ export default function HistoryPage() {
                     <Link
                       key={dateStr}
                       href={`/goals/${goalId}/history/${dateStr}`}
-                      className={`aspect-square flex items-center justify-center rounded-lg text-sm font-semibold hover:scale-105 transition ${
-                        isToday ? 'ring-4 ring-indigo-500 ring-offset-2' : ''
-                      }`}
+                      className="aspect-square flex flex-col items-center justify-center rounded-lg text-sm font-semibold leading-tight hover:scale-105 transition"
                       style={heat}
                     >
-                      {dayNum}
+                      <span>{dayNum}</span>
+                      <span className="text-[10px] font-semibold opacity-90">({pct}%)</span>
                     </Link>
                   )
                 })}

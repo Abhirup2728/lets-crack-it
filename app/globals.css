@@ -99,3 +99,28 @@ html.dark {
 .dark .from-violet-100 { --tw-gradient-from: #3b2a6b; }
 .dark .to-purple-200 { --tw-gradient-to: #4c2a85; }
 .dark .border-violet-200 { border-color: #5b3fa0; }
+
+
+/* ===== Print / Save as PDF ===== */
+
+
+@page {
+  margin: 12mm;
+}
+@media print {
+  footer,
+  nav,
+  button {
+    display: none !important;
+  }
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  main {
+    background: #ffffff !important;
+  }
+  section {
+    break-inside: avoid;
+  }
+}
