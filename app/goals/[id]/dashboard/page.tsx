@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
-  LineChart, Line, BarChart, Bar, PieChart, Pie, XAxis, YAxis, CartesianGrid,
+  LineChart, Line, BarChart, Bar, PieChart, Pie, ComposedChart, Brush, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer, Legend, Cell,
 } from 'recharts'
 import { supabase } from '@/lib/supabase'
@@ -24,6 +24,7 @@ export default function DashboardPage() {
   const [aiMessage, setAiMessage] = useState('')
   const [aiLoading, setAiLoading] = useState(false)
   const [aiError, setAiError] = useState('')
+  const [range, setRange] = useState<'1M' | '3M' | '6M' | '1Y' | 'ALL'>('ALL')
 
   useEffect(() => {
     async function load() {
@@ -217,6 +218,45 @@ export default function DashboardPage() {
     return tips
   }, [dailyCompletion, stats, taskWiseData, weekdayVsWeekend])
 
+  const trend = useMemo(() => {
+    const days = { '1M': 30, '3M': 90, '6M': 182, '1Y': 365, ALL: 0 }[range]
+
+    // 7-day moving average, computed on the full history so a short window still starts accurate
+    const withAvg = dailyCompletion.map((d, i) => {
+      const slice = dailyCompletion.slice(Math.max(0, i - 6), i + 1)
+      return { ...d, avg7: Math.round(slice.reduce((s, x) => s + x.pct, 0) / slice.length) }
+    })
+
+    let cutoff = ''
+    if (days > 0) {
+      const c = new Date(today + 'T00:00:00')
+      c.setDate(c.getDate() - days)
+      cutoff = toDateStr(c)
+    }
+
+    const points = withAvg
+      .filter((d) => d.date >= cutoff)
+      .map((d) => {
+        const dt = new Date(d.date + 'T00:00:00')
+        return {
+          date: d.date,
+          pct: d.pct,
+          avg7: d.avg7,
+          label: dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
+          full: dt.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }),
+        }
+      })
+
+    const n = points.length
+    const avg = n ? Math.round(points.reduce((s, p) => s + p.pct, 0) / n) : 0
+    const best = n ? points.reduce((b, p) => (p.pct > b.pct ? p : b), points[0]) : null
+    const half = Math.floor(n / 2)
+    const mean = (a: typeof points) => (a.length ? a.reduce((s, p) => s + p.pct, 0) / a.length : 0)
+    const change = n >= 4 ? Math.round(mean(points.slice(half)) - mean(points.slice(0, half))) : null
+
+    return { points, avg, best, change }
+  }, [dailyCompletion, range, today])
+
   async function getAiCoaching() {
     setAiLoading(true)
     setAiError('')
@@ -281,6 +321,102 @@ export default function DashboardPage() {
           <h2 className="text-2xl font-bold">Progress Dashboard</h2>
           <p className="text-sm text-gray-500">Everything below updates automatically as you check things off.</p>
         </div>
+
+        <section className="bg-white rounded-2xl shadow-sm border border-gray-200 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 className="text-lg font-semibold">Daily Performance Trend</h3>
+              <p className="text-xs text-gray-500">
+                Each bar is one day. The line joins the top of every bar. Drag the slider under the chart to zoom.
+              </p>
+            </div>
+            <div className="flex gap-1">
+              {(['1M', '3M', '6M', '1Y', 'ALL'] as const).map((r) => (
+                <button
+                  key={r}
+                  onClick={() => setRange(r)}
+                  className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${
+                    range === r
+                      ? 'bg-indigo-600 border-indigo-600 text-white'
+                      : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  {r === 'ALL' ? 'All' : r}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {trend.points.length === 0 ? (
+            <p className="text-sm text-gray-400 text-center py-16">
+              No data in this range yet. Log a few days to see your trend.
+            </p>
+          ) : (
+            <>
+              <div className="grid grid-cols-3 gap-3 mb-4 text-center">
+                <div className="rounded-lg bg-gradient-to-br from-violet-100 to-purple-200 border border-violet-200 p-2 shadow-sm">
+                  <div className="text-[11px] text-gray-500">Average</div>
+                  <div className="text-lg font-bold text-indigo-700">{trend.avg}%</div>
+                </div>
+                <div className="rounded-lg bg-gradient-to-br from-violet-100 to-purple-200 border border-violet-200 p-2 shadow-sm">
+                  <div className="text-[11px] text-gray-500">Best day</div>
+                  <div className="text-lg font-bold text-indigo-700">
+                    {trend.best ? `${trend.best.pct}%` : '—'}
+                  </div>
+                  <div className="text-[10px] text-gray-500">{trend.best?.label}</div>
+                </div>
+                <div className="rounded-lg bg-gradient-to-br from-violet-100 to-purple-200 border border-violet-200 p-2 shadow-sm">
+                  <div className="text-[11px] text-gray-500">Trend</div>
+                  <div
+                    className={`text-lg font-bold ${
+                      trend.change === null
+                        ? 'text-gray-500'
+                        : trend.change >= 0
+                        ? 'text-emerald-600'
+                        : 'text-orange-600'
+                    }`}
+                  >
+                    {trend.change === null ? '—' : trend.change >= 0 ? `▲ +${trend.change}%` : `▼ ${trend.change}%`}
+                  </div>
+                  <div className="text-[10px] text-gray-500">2nd half vs 1st half</div>
+                </div>
+              </div>
+
+              <ResponsiveContainer width="100%" height={340}>
+                <ComposedChart key={range} data={trend.points} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="label" tick={{ fontSize: 11 }} minTickGap={24} />
+                  <YAxis domain={[0, 100]} unit="%" />
+                  <Tooltip
+                    labelFormatter={(_, payload) => payload?.[0]?.payload?.full ?? ''}
+                    formatter={(value) => `${value}%`}
+                  />
+                  <Legend />
+                  <Bar dataKey="pct" name="Daily completion" fill="#c4b5fd" radius={[3, 3, 0, 0]} />
+                  <Line
+                    type="monotone"
+                    dataKey="pct"
+                    name="Daily trend line"
+                    stroke="#6d28d9"
+                    strokeWidth={2}
+                    dot={trend.points.length <= 60 ? { r: 2 } : false}
+                    tooltipType="none"
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="avg7"
+                    name="7-day average"
+                    stroke="#f59e0b"
+                    strokeWidth={2}
+                    strokeDasharray="5 4"
+                    dot={false}
+                  />
+                  <Brush dataKey="label" height={26} stroke="#7c3aed" fill="rgba(124,58,237,0.08)" travellerWidth={10} />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </>
+          )}
+        </section>
 
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
           <StatCard label="Avg Completion" value={`${stats.avg}%`} color="from-indigo-500 to-indigo-600" />

@@ -95,3 +95,7 @@ html.dark {
   border-color: #374151 !important;
 }
 .dark .recharts-tooltip-label { color: #e5e7eb !important; }
+/* Dashboard trend summary boxes (dark mode) */
+.dark .from-violet-100 { --tw-gradient-from: #3b2a6b; }
+.dark .to-purple-200 { --tw-gradient-to: #4c2a85; }
+.dark .border-violet-200 { border-color: #5b3fa0; }
