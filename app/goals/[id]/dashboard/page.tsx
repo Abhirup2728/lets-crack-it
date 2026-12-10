@@ -512,10 +512,7 @@ export default function DashboardPage() {
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="label" tick={{ fontSize: 11 }} minTickGap={24} />
                   <YAxis domain={[0, 100]} unit="%" />
-                  <Tooltip
-                    labelFormatter={(_, payload) => payload?.[0]?.payload?.full ?? ''}
-                    formatter={(value) => `${value}%`}
-                  />
+                  <Tooltip content={<TrendTooltip />} />
                   <Legend />
                   {showBars && (
                     <Bar dataKey="pct" name="Daily completion" fill="#272148" radius={[3, 3, 0, 0]} />
@@ -705,6 +702,30 @@ export default function DashboardPage() {
         </section>
       </div>
     </main>
+  )
+}
+
+function TrendTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean
+  payload?: { payload: { full: string; pct: number; avg7: number } }[]
+}) {
+  if (!active || !payload || payload.length === 0) return null
+  const d = payload[0].payload
+  return (
+    <div className="rounded-lg border border-gray-200 bg-white px-3 py-2 shadow-lg text-xs">
+      <div className="font-semibold text-gray-900 mb-1">{d.full}</div>
+      <div className="flex items-center justify-between gap-6">
+        <span className="text-violet-700">Completed that day</span>
+        <span className="font-bold text-violet-700">{d.pct}%</span>
+      </div>
+      <div className="flex items-center justify-between gap-6">
+        <span className="text-amber-600">7-day average</span>
+        <span className="font-bold text-amber-600">{d.avg7}%</span>
+      </div>
+    </div>
   )
 }
 
